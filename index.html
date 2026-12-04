@@ -914,6 +914,13 @@ function realApi(){
       if(!r.ok){var e=new Error(j.error||('Error '+r.status));e.code=j.error;throw e}
       return j;
     },
+    wa:async function(cid,body){
+      var s=(await sb.auth.getSession()).data.session;
+      var r=await fetch(CFG.url+'/functions/v1/cliente-wa',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+s.access_token,'apikey':CFG.key},body:JSON.stringify(Object.assign({client_id:cid},body))});
+      var j=await r.json().catch(function(){return {}});
+      if(!r.ok){var e=new Error(j.error||('Error '+r.status));e.code=j.error;throw e}
+      return j;
+    },
     setCampaign:async function(cid,date){fail(await sb.from('clients').update({campaign_start:date||null}).eq('id',cid))},
     setPaid:async function(cid,month,paid,amount){fail(await sb.from('payments').upsert({client_id:cid,month:month,paid:paid,amount:amount}))},
     addProspect:async function(d){fail(await sb.from('prospects').insert({name:d.name,phone:d.phone,note:d.note||null,source:'Anuncio Meta',next_follow_up:C.isoDay(new Date())}))},
@@ -980,6 +987,10 @@ function demoApi(){
     saveSettings:async function(){save()},
     importZones:async function(rows){S.zones=rows.slice();return rows.length},
     clearZones:async function(){S.zones=[]},
+    wa:async function(cid,b){var d=S.waDemo=S.waDemo||{enabled:false,auto_confirm:false,wa_status:'desconectado',wa_number:null,wa_qr:null,online:true,pend:0,sent24:0,otros:[]};
+      if(b.action==='enable'){d.enabled=b.on!==false;d.wa_status=d.enabled?'connected':'desconectado';d.wa_number=d.enabled?'593990000000':null;if(!d.enabled)d.auto_confirm=false}
+      if(b.action==='set'&&typeof b.auto_confirm==='boolean')d.auto_confirm=b.auto_confirm;
+      return Object.assign({ok:true},d)},
     setCheckout:async function(){save()}, setSubStatus:async function(){save()}, setPrice:async function(){save()}, setCampaign:async function(){save()},
     setup:async function(cid,b){var c=client(cid);c.setup=Object.assign({},c.setup);
       if(b.action==='store'){if(String(b.store||'').trim().length<2){var e=new Error('x');e.code='invalid_store';throw e}c.store=String(b.store).trim();c.setup.store=true}
@@ -1084,11 +1095,41 @@ function renderClient(c){
   var sp=C.setupProgress(c);
   if(S.autoSetup!==c.id){S.autoSetup=c.id;S.suMsg='';if(!sp.complete&&!ordersOf(c.id).length){S.tab.client='config';tab='config'}}
   var nT=C.todayTasks(ordersOf(c.id),S.checkouts.filter(function(k){return k.clientId===c.id})).total;
-  nav((sp.complete?[]:[['config','⚙️ Configurar mi tienda ('+sp.done+'/'+sp.total+')']]).concat([['hoy','Mis tareas de hoy'+(nT?' ('+nT+')':'')],['pedidos','Pedidos'],['carritos','Carritos'+(nCart?' ('+nCart+')':'')],['nuevo','Nuevo pedido'],['reporte','Reporte'],['mensajes','Mis mensajes']],sp.complete?[['config','⚙️ Mi tienda']]:[]),tab,'client');
+  nav((sp.complete?[]:[['config','⚙️ Configurar mi tienda ('+sp.done+'/'+sp.total+')']]).concat([['hoy','Mis tareas de hoy'+(nT?' ('+nT+')':'')],['pedidos','Pedidos'],['carritos','Carritos'+(nCart?' ('+nCart+')':'')],['nuevo','Nuevo pedido'],['reporte','Reporte'],['mensajes','Mis mensajes'],['autowa','📲 WhatsApp automático']],sp.complete?[['config','⚙️ Mi tienda']]:[]),tab,'client');
   var h=(S.isAdmin?'<div class="alert info">Estás viendo el panel como <b>'+esc(c.name)+'</b> ('+esc(statusLabelSub(c.subStatus))+').</div>':'')
    +(c.subStatus==='past_due'?'<div class="alert amarillo">Tu último pago no se pudo cobrar. Actualiza tu método de pago para no perder el acceso.'+(CFG.whopUrl?' <a href="'+esc(CFG.whopUrl)+'" target="_blank" rel="noopener">Ir a pagar</a>':'')+'</div>':'');
-  if(tab==='config')h+=viewSetup(c);else if(tab==='hoy')h+=viewToday(c);else if(tab==='pedidos')h+=viewOrders(c);else if(tab==='carritos')h+=viewCarts(c);else if(tab==='nuevo')h+=viewNew(c);else if(tab==='reporte')h+=viewReport(c);else h+=viewTemplates(c);
+  if(tab==='config')h+=viewSetup(c);else if(tab==='hoy')h+=viewToday(c);else if(tab==='pedidos')h+=viewOrders(c);else if(tab==='carritos')h+=viewCarts(c);else if(tab==='nuevo')h+=viewNew(c);else if(tab==='reporte')h+=viewReport(c);else if(tab==='autowa')h+=viewWa(c);else h+=viewTemplates(c);
   $('#view').innerHTML=h;
+  waPoll(c,tab);
+}
+/* ---------- WhatsApp automático (confirmación sola, SI/NO) ---------- */
+function viewWa(c){
+  S.wa=S.wa||{};var w=S.wa[c.id];
+  if(!w){S.wa[c.id]={loading:true};api.wa(c.id,{action:'get'}).then(function(r){S.wa[c.id]=r;render()}).catch(function(){S.wa[c.id]={error:true};render()});w=S.wa[c.id]}
+  var h='<div class="card"><h2>📲 WhatsApp automático</h2><div class="mute">ConfirmaYa escribe solo al comprador cuando llega un pedido nuevo. Si responde <b>SI</b> el pedido queda confirmado; si responde <b>NO</b> queda cancelado. Tú no tienes que tocar nada.</div></div>';
+  if(w.loading)return h+'<div class="card mute">Cargando…</div>';
+  if(w.error)return h+'<div class="alert rojo">No pude cargar esta sección. Vuelve a abrir la pestaña.</div>';
+  if(!w.enabled){
+    return h+'<div class="card"><b>Antes de activarlo, lee esto</b><ul class="mute"><li>Se conecta <b>tu WhatsApp</b> (el de tu tienda) escaneando un código QR, como WhatsApp Web.</li><li>Los mensajes salen de tu número, de 8:00 a 20:00, con pausas entre uno y otro y un tope por hora.</li><li>Es una conexión no oficial: si WhatsApp detecta abuso podría limitar el número. Por eso <b>no uses un número que no puedas arriesgar</b> y no lo uses para mandar publicidad masiva.</li><li>Puedes apagarlo cuando quieras y volver al modo de un toque.</li></ul><div class="actions"><button class="b p" data-act="waenable" data-on="1">Quiero activarlo</button></div></div>';
+  }
+  if(w.wa_status!=='connected'){
+    var body=w.wa_qr?'<p><b>Escanea este código con tu WhatsApp:</b></p><div style="text-align:center"><img alt="Código QR de WhatsApp" src="'+esc(w.wa_qr)+'" style="width:260px;max-width:100%;background:#fff;padding:8px;border-radius:12px"></div><ol><li>Abre WhatsApp en tu celular.</li><li>Toca <b>⋮ Más opciones</b> (o <b>Configuración</b> en iPhone) → <b>Dispositivos vinculados</b>.</li><li>Toca <b>Vincular un dispositivo</b> y apunta la cámara a este código.</li></ol><p class="mute">El código cambia cada minuto; esta pantalla se actualiza sola.</p>'
+      :'<p>Preparando tu conexión… puede tardar hasta 1 minuto. Esta pantalla se actualiza sola.</p>';
+    return h+'<div class="card"><b>Paso 1: conecta tu WhatsApp</b>'+body+'<div class="actions"><button class="b" data-act="waenable" data-on="0">Cancelar</button></div></div>';
+  }
+  h+='<div class="card"><b>✅ Conectado</b> <span class="mute">+'+esc(w.wa_number||'')+'</span>'+(w.online?'':'<div class="alert amarillo">El servicio no responde en este momento. Si dura más de unos minutos, avísanos.</div>')
+    +'<div style="margin:8px 0">'+(w.auto_confirm?'<span class="badge s-entregado">Envío automático ACTIVO</span>':'<span class="badge">Envío automático apagado</span>')+'</div>'
+    +'<div class="actions">'+(w.auto_confirm?'<button class="b" data-act="waauto" data-on="0">⏸ Pausar envío automático</button>':'<button class="b p" data-act="waauto" data-on="1">▶ Activar envío automático</button>')+'<button class="b" data-act="waenable" data-on="0">Desconectar</button></div>'
+    +'<div class="mute">Mensajes en espera: <b>'+w.pend+'</b> · Enviados en 24 h: <b>'+w.sent24+'</b>. Solo se envían a pedidos <b>nuevos</b> desde que lo activas.</div></div>';
+  if(w.otros&&w.otros.length)h+='<div class="card"><b>💬 Respuestas que debes ver tú</b><div class="mute">Estos compradores escribieron algo que no es SI ni NO. Respóndeles desde tu WhatsApp.</div>'+w.otros.map(function(m){return '<div style="margin-top:6px"><b>+'+esc(m.from_phone)+'</b>: '+esc(m.body||'')+'</div>'}).join('')+'</div>';
+  return h;
+}
+function waPoll(c,tab){
+  clearTimeout(S.waTimer);
+  var w=S.wa&&S.wa[c.id];
+  if(tab==='autowa'&&w&&w.enabled&&(w.wa_status!=='connected'||true)&&!w.loading&&!w.error){
+    S.waTimer=setTimeout(function(){api.wa(c.id,{action:'get'}).then(function(r){if(S.tab.client==='autowa'){S.wa[c.id]=r;render()}}).catch(function(){})},w.wa_status==='connected'?30000:5000);
+  }
 }
 function statusLabelSub(s){return {pendiente:'Pendiente de pago',active:'Activo',past_due:'Pago atrasado',canceled:'Cancelado',cortesia:'Cortesía'}[s]||s}
 function statusLabel(s){return {por_confirmar:'Por confirmar',confirmado:'Confirmado',enviado:'Enviado',entregado:'Entregado',devuelto:'Devuelto',cancelado:'Cancelado'}[s]||s}
@@ -1429,6 +1470,8 @@ document.addEventListener('click',function(e){
   else if(a==='sustore'&&c){setupDo(c.id,{action:'store',store:$('#su-store').value},'Nombre guardado')}
   else if(a==='susecret'&&c){var sv=$('#su-secret').value.trim();if(!sv){S.suMsg='Primero pega el código.';render();return}setupDo(c.id,{action:'secret',secret:sv},'Código guardado')}
   else if(a==='sustep'&&c){setupDo(c.id,{action:'step',step:t.dataset.step,done:t.dataset.done==='1'})}
+  else if(a==='waenable'&&c){var on=t.dataset.on==='1';if(!on&&!confirm('¿Seguro? Se apaga el envío automático y se cierra la conexión.'))return;run(async function(){S.wa[c.id]=await api.wa(c.id,{action:'enable',on:on})})}
+  else if(a==='waauto'&&c){var on2=t.dataset.on==='1';if(on2&&!confirm('Desde ahora, cada pedido NUEVO recibirá un WhatsApp de confirmación desde tu número. ¿Activar?'))return;run(async function(){try{S.wa[c.id]=await api.wa(c.id,{action:'set',auto_confirm:on2})}catch(e){if(e.code==='no_conectado')throw new Error('Primero conecta tu WhatsApp.');throw e}})}
   else if(a==='sucheck'&&c){run(async function(){await api.load();var q=C.setupProgress(client(c.id));toast(q.connected?'¡Conectada!':'Todavía no llega el aviso')})}
   else if(a==='sucopy'){var iu=$('#su-url');iu.select();var okc=function(){t.textContent='¡Copiado!'},noc=function(){t.textContent='Mantén presionado el enlace y toca Copiar'};try{navigator.clipboard.writeText(iu.value).then(okc,noc)}catch(x){noc()}}
   else if(a==='pickup'&&o){var zi=C.dangerAdvice(S.zones,o),ofs=zi&&zi.pickup?zi.pickup.offices:[],pick=ofs[Number(t.dataset.i)];if(pick){var pv=o.pickup;o.pickup=pick;run(async function(){try{await api.updateOrder(id,{pickup:pick})}catch(e){o.pickup=pv;throw e}})}}
