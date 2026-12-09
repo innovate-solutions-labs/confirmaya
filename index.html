@@ -997,7 +997,7 @@ function demoApi(){
       if(b.action==='enable'){d.enabled=b.on!==false;d.wa_status=d.enabled?'connected':'desconectado';d.wa_number=d.enabled?'593990000000':null;if(!d.enabled)d.auto_confirm=false}
       if(b.action==='set'&&typeof b.auto_confirm==='boolean')d.auto_confirm=b.auto_confirm;
       return Object.assign({ok:true},d)},
-    setCheckout:async function(){save()}, setSubStatus:async function(){save()}, setPrice:async function(){save()}, setCampaign:async function(){save()},
+    setPassword:async function(){}, setCheckout:async function(){save()}, setSubStatus:async function(){save()}, setPrice:async function(){save()}, setCampaign:async function(){save()},
     setup:async function(cid,b){var c=client(cid);c.setup=Object.assign({},c.setup);
       if(b.action==='store'){if(String(b.store||'').trim().length<2){var e=new Error('x');e.code='invalid_store';throw e}c.store=String(b.store).trim();c.setup.store=true}
       if(b.action==='secret'){var v=String(b.secret||'').trim();if(/^https?:/i.test(v)){var e1=new Error('x');e1.code='es_el_enlace';throw e1}if(v.length<24){var e2=new Error('x');e2.code='invalid_secret';throw e2}c.setup.secret=true;c.shopOkAt=new Date().toISOString()}
@@ -1008,6 +1008,7 @@ function demoApi(){
       if(b.action==='create'){var c={id:uid(),name:b.name,store:b.store,phone:'',email:b.email,price:b.price,advance:8,templates:{},subStatus:b.status};S.clients.push(c);save();return {client_id:c.id,link:'https://ejemplo.test/#recovery-demo',webhook_url:'https://ejemplo.test/functions/v1/shopify-webhook?t=demo'}}
       if(b.action==='hook')return {webhook_url:'https://ejemplo.test/functions/v1/shopify-webhook?t=demo',has_secret:false};
       if(b.action==='recovery_link')return {link:'https://ejemplo.test/#recovery-demo'};
+      if(b.action==='temp_password')return {password:'DemoClave123',email:'demo@ejemplo.test'};
       return {ok:true};
     },
     addProspect:async function(d){S.prospects.unshift({id:uid(),name:d.name,phone:d.phone,source:'Anuncio Meta',stage:'nuevo',note:d.note||'',followups:0,nextFollowUp:C.isoDay(new Date()),lastContact:null,created:Date.now()});save()},
@@ -1103,10 +1104,10 @@ function renderClient(c){
   var sp=C.setupProgress(c);
   if(S.autoSetup!==c.id){S.autoSetup=c.id;S.suMsg='';if(!sp.complete&&!ordersOf(c.id).length){S.tab.client='config';tab='config'}}
   var nT=C.todayTasks(ordersOf(c.id),S.checkouts.filter(function(k){return k.clientId===c.id})).total;
-  nav((sp.complete?[]:[['config','⚙️ Configurar mi tienda ('+sp.done+'/'+sp.total+')']]).concat([['hoy','Mis tareas de hoy'+(nT?' ('+nT+')':'')],['pedidos','Pedidos'],['carritos','Carritos'+(nCart?' ('+nCart+')':'')],['nuevo','Nuevo pedido'],['reporte','Reporte'],['mensajes','Mis mensajes'],['autowa','📲 WhatsApp automático']],sp.complete?[['config','⚙️ Mi tienda']]:[]),tab,'client');
+  nav((sp.complete?[]:[['config','⚙️ Configurar mi tienda ('+sp.done+'/'+sp.total+')']]).concat([['hoy','Mis tareas de hoy'+(nT?' ('+nT+')':'')],['pedidos','Pedidos'],['carritos','Carritos'+(nCart?' ('+nCart+')':'')],['nuevo','Nuevo pedido'],['reporte','Reporte'],['mensajes','Mis mensajes'],['autowa','📲 WhatsApp automático']],sp.complete?[['config','⚙️ Mi tienda']]:[],[['cuenta','🔑 Mi cuenta']]),tab,'client');
   var h=(S.isAdmin?'<div class="alert info">Estás viendo el panel como <b>'+esc(c.name)+'</b> ('+esc(statusLabelSub(c.subStatus))+').</div>':'')
    +(c.subStatus==='past_due'?'<div class="alert amarillo">Tu último pago no se pudo cobrar. Actualiza tu método de pago para no perder el acceso.'+(CFG.whopUrl?' <a href="'+esc(CFG.whopUrl)+'" target="_blank" rel="noopener">Ir a pagar</a>':'')+'</div>':'');
-  if(tab==='config')h+=viewSetup(c);else if(tab==='hoy')h+=viewToday(c);else if(tab==='pedidos')h+=viewOrders(c);else if(tab==='carritos')h+=viewCarts(c);else if(tab==='nuevo')h+=viewNew(c);else if(tab==='reporte')h+=viewReport(c);else if(tab==='autowa')h+=viewWa(c);else h+=viewTemplates(c);
+  if(tab==='config')h+=viewSetup(c);else if(tab==='hoy')h+=viewToday(c);else if(tab==='pedidos')h+=viewOrders(c);else if(tab==='carritos')h+=viewCarts(c);else if(tab==='nuevo')h+=viewNew(c);else if(tab==='reporte')h+=viewReport(c);else if(tab==='autowa')h+=viewWa(c);else if(tab==='cuenta')h+=viewAccount(c);else h+=viewTemplates(c);
   $('#view').innerHTML=h;
   waPoll(c,tab);
 }
@@ -1281,6 +1282,12 @@ function viewNew(c){
    +'<label>Teléfono del comprador</label><input id="ph" placeholder="09XXXXXXXX" inputmode="tel"><div id="newErr" class="err"></div>'
    +'<div class="actions"><button class="b p" data-act="add">Leer y guardar pedido</button></div></div>';
 }
+function viewAccount(c){
+  if(S.isAdmin)return '<div class="card"><h2>Mi cuenta</h2><div class="alert info">Estás viendo el panel como administrador. Aquí el cliente cambia su propia contraseña. Para darle una a '+esc(c.name)+', usa «Crear contraseña temporal» en <b>Clientes y cobros → Acceso y Shopify</b>.</div></div>';
+  return '<div class="card"><h2>Cambiar mi contraseña</h2><div class="mute">Escribe la contraseña nueva que quieres usar para entrar (mínimo 8 caracteres).</div>'
+   +'<label>Contraseña nueva</label><input id="cpw1" type="password" autocomplete="new-password"><label>Repite la contraseña nueva</label><input id="cpw2" type="password" autocomplete="new-password">'
+   +'<div class="err" id="cpwErr"></div><div class="actions"><button class="b p" data-act="changepw">Guardar contraseña</button></div></div>';
+}
 function viewReport(c){
   var days=Number(S.days),since=Date.now()-days*86400000;
   var list=ordersOf(c.id).filter(function(o){return days===0||o.created>=since});
@@ -1428,7 +1435,7 @@ function renderAdmin(){
        +'<div class="actions"><button class="b" data-act="viewas" data-id="'+c.id+'">Ver su panel</button>'
        +'<button class="b" data-act="setsub" data-id="'+c.id+'" data-s="cortesia">Cortesía</button><button class="b" data-act="setsub" data-id="'+c.id+'" data-s="canceled">Suspender</button>'
        +'<button class="b" data-act="paid" data-id="'+c.id+'">'+(paidThisMonth(c.id)?'Quitar pago manual':'Marcar pago manual')+'</button></div>'
-       +'<details style="margin-top:10px"'+(S.adminInfo&&S.adminInfo.id===c.id?' open':'')+'><summary class="mute">Acceso y Shopify</summary><div class="actions"><button class="b" data-act="link" data-id="'+c.id+'">Generar enlace de acceso</button><button class="b" data-act="hook" data-id="'+c.id+'">Datos del webhook de Shopify</button></div><div id="info-'+c.id+'">'+(S.adminInfo&&S.adminInfo.id===c.id?S.adminInfo.html:'')+'</div></details>'
+       +'<details style="margin-top:10px"'+(S.adminInfo&&S.adminInfo.id===c.id?' open':'')+'><summary class="mute">Acceso y Shopify</summary><div class="actions"><button class="b" data-act="temppw" data-id="'+c.id+'">Crear contraseña temporal</button><button class="b" data-act="hook" data-id="'+c.id+'">Datos del webhook de Shopify</button></div><div id="info-'+c.id+'">'+(S.adminInfo&&S.adminInfo.id===c.id?S.adminInfo.html:'')+'</div></details>'
        +'<div class="row" style="margin-top:8px"><span class="mute">Mensualidad $</span><input type="number" style="width:90px" data-act="price" data-id="'+c.id+'" value="'+esc(c.price)+'"></div>'
        +'<div class="row" style="margin-top:8px"><span class="mute">Arranque de campaña (día 8)</span><input type="date" style="width:170px" data-act="campaign" data-id="'+c.id+'" value="'+esc(c.campaignStart||'')+'">'+goalBadge(c)+'</div>'
        +'<div class="row" style="margin-top:8px">'+setupBadge(c)+'</div></div>';
@@ -1519,6 +1526,11 @@ document.addEventListener('click',function(e){
   else if(a==='gotoorder'){S.tab.client='pedidos';S.filter=t.dataset.f||'por_confirmar';render();setTimeout(function(){var el=document.getElementById('o-'+t.dataset.id);if(el)el.scrollIntoView({block:'start'})},50)}
   else if(a==='setsub'){var cc=client(id);if(!confirm('¿Cambiar el estado de '+cc.name+' a '+statusLabelSub(t.dataset.s)+'?'))return;run(async function(){await api.setSubStatus(id,t.dataset.s);cc.subStatus=t.dataset.s})}
   else if(a==='paid'){var cl=client(id),mk=monthKey(),np=!paidThisMonth(id);run(async function(){await api.setPaid(id,mk,np,cl.price);var p=S.payments.find(function(x){return x.client_id===id&&x.month===mk});if(p){p.paid=np}else S.payments.push({client_id:id,month:mk,paid:np,amount:cl.price})})}
+  else if(a==='temppw'){if(!confirm('Esto reemplaza la contraseña actual del cliente por una temporal. ¿Continuar?'))return;run(async function(){var r=await api.admin({action:'temp_password',client_id:id});S.adminInfo={id:id,html:r.password?infoBox('Contraseña temporal para '+(r.email||'el cliente'),r.password)+'<div class="actions" style="margin:6px 0"><button class="b" data-act="copyval">Copiar contraseña</button></div><div class="mute">Pásasela por mensaje directo y pídele que entre y la cambie en <b>🔑 Mi cuenta</b>.</div>':'<div class="err">No se pudo crear.</div>'}})}
+  else if(a==='copyval'){var inp=t.closest('details').querySelector('input[readonly]');if(inp){inp.select();try{navigator.clipboard.writeText(inp.value).then(function(){t.textContent='¡Copiada!'},function(){t.textContent='Selecciónala y copia (Ctrl+C)'})}catch(x){t.textContent='Selecciónala y copia (Ctrl+C)'}}}
+  else if(a==='changepw'){var q1=$('#cpw1').value,q2=$('#cpw2').value,ce=$('#cpwErr');
+    if(q1.length<8){ce.textContent='Mínimo 8 caracteres.';return}if(q1!==q2){ce.textContent='Las contraseñas no coinciden.';return}
+    run(async function(){await api.setPassword(q1);toast('Contraseña cambiada')})}
   else if(a==='link'){run(async function(){var r=await api.admin({action:'recovery_link',client_id:id});var box=$('#info-'+id);if(!box)return;S.adminInfo={id:id,html:r.link?infoBox('Enlace para crear/cambiar contraseña (envíaselo por WhatsApp; caduca en 1 hora)',r.link):'<div class="err">No se pudo generar.</div>'}})}
   else if(a==='hook'){run(async function(){var r=await api.admin({action:'hook',client_id:id});
     S.adminInfo={id:id,html:infoBox('Dirección (URL) del webhook',r.webhook_url)+'<div class="mute" style="margin:6px 0">En Shopify: Configuración → Notificaciones → Webhooks. Crea 6: Creación de pedido, Actualización de pedido, Creación de pago, Actualización de pago, Creación de pedido preliminar y Actualización de pedido preliminar (si usa Releasit, activar Sales Booster → Abandoned Cart); formato JSON; versión de la API estable más reciente (hoy 2026-10, no «inestable» ni «candidata»); esta misma URL. Shopify te muestra una clave de firma: pégala aquí abajo. Estado de la clave: <b>'+(r.has_secret?'guardada':'falta')+'</b>.</div>'
