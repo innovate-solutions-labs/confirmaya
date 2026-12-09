@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "ConfirmaYa",
+  "short_name": "ConfirmaYa",
+  "description": "Tus pedidos de Shopify y WhatsApp en un solo lugar.",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#061430",
+  "theme_color": "#061430",
+  "icons": [
+    { "src": "assets/cy-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/cy-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
