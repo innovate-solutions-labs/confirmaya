@@ -878,6 +878,7 @@ function realApi(){
     onAuth:function(cb){sb.auth.onAuthStateChange(function(ev){cb(ev)})},
     login:async function(email,pw){var r=await sb.auth.signInWithPassword({email:email,password:pw});if(r.error)throw new Error('Correo o contraseña incorrectos');},
     logout:async function(){await sb.auth.signOut()},
+    verifyToken:async function(th){var r=await sb.auth.verifyOtp({token_hash:th,type:'recovery'});if(r.error)throw new Error('Ese enlace ya venció o ya se usó. Escríbenos y te enviamos uno nuevo.')},
     setPassword:async function(pw){fail(await sb.auth.updateUser({password:pw}))},
     load:async function(){
       var s=(await sb.auth.getSession()).data.session;
@@ -1074,7 +1075,9 @@ function nav(items,cur,scope){
 function renderAuth(){
   $('#nav').innerHTML='';
   var h='<div class="card auth">';
-  if(S.session&&S.authView==='recovery'){
+  if(!S.session&&S.authView==='recovery'&&S.recoveryToken){
+    h+='<h2>Crea tu contraseña</h2><div class="mute">Toca el botón para continuar y elegir tu contraseña.</div><div class="err" id="authErr"></div><div class="actions"><button class="b p" data-act="usetoken">Crear mi contraseña</button></div>';
+  }else if(S.session&&S.authView==='recovery'){
     h+='<h2>Crea tu contraseña</h2><div class="mute">Elige una contraseña para entrar a tu panel (mínimo 8 caracteres).</div>'
      +'<label>Contraseña nueva</label><input id="pw1" type="password" autocomplete="new-password"><label>Repítela</label><input id="pw2" type="password" autocomplete="new-password">'
      +'<div class="err" id="authErr"></div><div class="actions"><button class="b p" data-act="setpw">Guardar y entrar</button></div>';
@@ -1493,6 +1496,7 @@ document.addEventListener('click',function(e){
   else if(a==='zclear'){if(!confirm('¿Borrar todas las zonas cargadas?'))return;run(async function(){await api.clearZones();S.zoneMsg='Zonas borradas.'})}
   else if(a==='logout'){run(async function(){await api.logout();S.showLogin=true;S.session=null;S.isAdmin=false;S.viewAs=null})}
   else if(a==='login'){run(async function(){var em=$('#em').value.trim(),pw=$('#pw').value;if(!em||!pw)throw new Error('Escribe tu correo y contraseña');await api.login(em,pw);await api.load()})}
+  else if(a==='usetoken'){run(async function(){await api.verifyToken(S.recoveryToken);S.recoveryToken=null;S.authView='recovery';S.session=S.session||{};history.replaceState(null,'',location.pathname);await api.load();S.authView='recovery'})}
   else if(a==='setpw'){var p1=$('#pw1').value,p2=$('#pw2').value;
     if(p1.length<8){$('#authErr').textContent='Mínimo 8 caracteres.';return}if(p1!==p2){$('#authErr').textContent='Las contraseñas no coinciden.';return}
     run(async function(){await api.setPassword(p1);S.authView='login';history.replaceState(null,'',location.pathname);await api.load();toast('Contraseña guardada')})}
@@ -1595,6 +1599,7 @@ document.addEventListener('keydown',function(e){
 /* ---------- Arranque ---------- */
 async function boot(){
   // Quien llega sin sesión guardada ve la presentación de inmediato
+  try{var qp=new URLSearchParams(location.search);if(qp.get('type')==='recovery'&&qp.get('token_hash')){S.recoveryToken=qp.get('token_hash');S.authView='recovery'}}catch(e){}
   try{if(/type=recovery/.test(location.hash))S.authView='recovery';
     if(wantsLanding()&&!/access_token=/.test(location.hash)&&!Object.keys(localStorage).some(function(k){return /^sb-.*-auth-token/.test(k)}))document.body.classList.add('lp')}catch(e){}
   api=DEMO?demoApi():realApi();
