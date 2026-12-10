@@ -1140,15 +1140,44 @@ function viewWa(c){
     +'<div style="margin:8px 0">'+(w.auto_confirm?'<span class="badge s-entregado">Envío automático ACTIVO</span>':'<span class="badge">Envío automático apagado</span>')+'</div>'
     +'<div class="actions">'+(w.auto_confirm?'<button class="b" data-act="waauto" data-on="0">⏸ Pausar envío automático</button>':'<button class="b p" data-act="waauto" data-on="1">▶ Activar envío automático</button>')+'<button class="b" data-act="waenable" data-on="0">Desconectar</button></div>'
     +'<div class="mute">Mensajes en espera: <b>'+w.pend+'</b> · Enviados en 24 h: <b>'+w.sent24+'</b>. Solo se envían a pedidos <b>nuevos</b> desde que lo activas.</div></div>';
+  h+=viewWaMsgs(c,w);
   if(w.otros&&w.otros.length)h+='<div class="card"><b>💬 Respuestas que debes ver tú</b><div class="mute">Estos compradores escribieron algo que no es SI ni NO. Respóndeles desde tu WhatsApp.</div>'+w.otros.map(function(m){return '<div style="margin-top:6px"><b>+'+esc(m.from_phone)+'</b>: '+esc(m.body||'')+'</div>'}).join('')+'</div>';
   return h;
+}
+/* Mensajes automáticos editables, recordatorio y aviso de guía */
+function waDraft(c,w){
+  S.waD=S.waD||{};
+  if(!S.waD[c.id]){var m=w.msgs||{},df=w.defaults||{};
+    S.waD[c.id]={confirm:w.plantilla||df.confirm||'',confirm2:m.confirm2||'',confirm3:m.confirm3||'',ok:m.ok||df.ok||'',no:m.no||df.no||'',
+      remind:m.remind||df.remind||'',guide:m.guide||df.guide||'',remind_on:!!w.remind_on,remind_hours:w.remind_hours||4,guide_on:!!w.guide_on}}
+  return S.waD[c.id];
+}
+function viewWaMsgs(c,w){
+  if(!w.defaults)return '';
+  if(!(S.waEdit&&S.waEdit[c.id]))return '<div class="card"><b>✏️ Mis mensajes automáticos</b><div class="mute">Cambia lo que se envía y activa el recordatorio o el aviso de guía.</div><div style="margin:8px 0"><span class="badge">Recordatorio: '+(w.remind_on?'activo':'apagado')+'</span> <span class="badge">Aviso de guía: '+(w.guide_on?'activo':'apagado')+'</span></div><div class="actions"><button class="b p" data-act="wamsgs" data-on="1">Editar mensajes</button></div></div>';
+  var d=waDraft(c,w);
+  function box(k,label,ph){return '<p style="margin:14px 0 4px"><b>'+label+'</b></p><textarea data-wam="'+k+'" maxlength="700" rows="'+(d[k]?5:2)+'" style="width:100%" placeholder="'+esc(ph||'')+'">'+esc(d[k])+'</textarea>'}
+  function chk(k,label){return '<label style="display:flex;gap:8px;align-items:center;margin-top:16px"><input type="checkbox" data-wam="'+k+'"'+(d[k]?' checked':'')+' style="width:20px;height:20px"> <b>'+label+'</b></label>'}
+  return '<div class="card"><b>✏️ Mis mensajes automáticos</b><div class="mute">Estas palabras se cambian solas por los datos del pedido: {nombre} {tienda} {producto} {total} {direccion} {ciudad} {guia}</div>'
+    +box('confirm','Confirmación del pedido')
+    +box('confirm2','Otra versión (opcional)','Si escribes otra forma de decirlo, se van alternando')
+    +box('confirm3','Otra versión más (opcional)','')
+    +'<div class="mute">Deja siempre claro que responda SI o NO.</div>'
+    +box('ok','Cuando responde SI')+box('no','Cuando responde NO')
+    +chk('remind_on','Recordar si no responde')
+    +'<div class="mute">Se envía una sola vez, de 8:00 a 20:00. Esperar <select data-wam="remind_hours" style="width:auto">'+[1,2,3,4,6,12,24].map(function(n){return '<option value="'+n+'"'+(Number(d.remind_hours)===n?' selected':'')+'>'+n+(n===1?' hora':' horas')+'</option>'}).join('')+'</select></div>'
+    +box('remind','Mensaje de recordatorio')
+    +chk('guide_on','Avisar cuando salga la guía')
+    +'<div class="mute">Se envía cuando el pedido recibe su número de guía (desde tu tienda o anotado por ti).</div>'
+    +box('guide','Mensaje de la guía')
+    +'<div class="actions"><button class="b p" data-act="wasave">Guardar</button><button class="b" data-act="wamsgs" data-on="0">Cerrar sin guardar</button></div></div>';
 }
 function waPoll(c,tab){
   clearTimeout(S.waTimer);
   var w=S.wa&&S.wa[c.id];
   if(tab==='autowa'&&w&&w.enabled&&(w.wa_status!=='connected'||true)&&!w.loading&&!w.error){
     S.waTimer=setTimeout(function(){api.wa(c.id,{action:'get'}).then(function(r){if(S.tab.client!=='autowa')return;S.wa[c.id]=r;
-      var ae=document.activeElement;if(ae&&ae.id==='waPhone'){S.waPhone=ae.value;waPoll(c,tab)}else render()}).catch(function(){if(S.tab.client==='autowa')waPoll(c,tab)})},w.wa_status==='connected'?30000:5000);
+      var ae=document.activeElement;if(ae&&(ae.id==='waPhone'||(ae.dataset&&ae.dataset.wam))){if(ae.id==='waPhone')S.waPhone=ae.value;waPoll(c,tab)}else render()}).catch(function(){if(S.tab.client==='autowa')waPoll(c,tab)})},w.wa_status==='connected'?30000:5000);
   }
 }
 function statusLabelSub(s){return {pendiente:'Pendiente de pago',active:'Activo',past_due:'Pago atrasado',canceled:'Cancelado',cortesia:'Cortesía'}[s]||s}
@@ -1486,6 +1515,10 @@ async function run(fn){
   try{await fn()}catch(e){toast(e.message||'Algo salió mal. Intenta de nuevo.');try{await api.load()}catch(x){}}
   render();
 }
+document.addEventListener('input',function(e){
+  var k=e.target.dataset&&e.target.dataset.wam,c=k&&currentClient();
+  if(c&&S.waD&&S.waD[c.id])S.waD[c.id][k]=e.target.type==='checkbox'?e.target.checked:e.target.value;
+});
 document.addEventListener('click',function(e){
   var t=e.target.closest('[data-act]'); if(!t||t.tagName==='INPUT'||t.tagName==='SELECT'||t.tagName==='TEXTAREA')return;
   var a=t.dataset.act,id=t.dataset.id,o=id&&S.orders.find(function(x){return x.id===id}),c=currentClient();
@@ -1499,6 +1532,10 @@ document.addEventListener('click',function(e){
   else if(a==='waenable'&&c){var on=t.dataset.on==='1';if(!on&&!confirm('¿Seguro? Se apaga el envío automático y se cierra la conexión.'))return;run(async function(){S.wa[c.id]=await api.wa(c.id,{action:'enable',on:on})})}
   else if(a==='wapair'&&c){var ph=($('#waPhone')||{}).value||'';S.waPhone=ph;if(ph.replace(/\D/g,'').length<10){toast('Escribe tu número completo, ej. 0991234567');return}
     run(async function(){try{S.wa[c.id]=await api.wa(c.id,{action:'pair',phone:ph})}catch(e){if(e.code==='numero_invalido')throw new Error('Revisa tu número, ej. 0991234567');throw e}})}
+  else if(a==='wamsgs'&&c){S.waEdit=S.waEdit||{};S.waEdit[c.id]=t.dataset.on==='1';if(S.waD)delete S.waD[c.id];render()}
+  else if(a==='wasave'&&c){var d=S.waD&&S.waD[c.id],df=(S.wa[c.id]||{}).defaults||{};if(!d)return;
+    var own=function(k){return d[k].trim()===String(df[k]||'').trim()?'':d[k]};
+    run(async function(){S.wa[c.id]=await api.wa(c.id,{action:'set',plantilla:own('confirm'),msgs:{confirm2:d.confirm2,confirm3:d.confirm3,ok:own('ok'),no:own('no'),remind:own('remind'),guide:own('guide')},remind_on:d.remind_on,remind_hours:Number(d.remind_hours),guide_on:d.guide_on});S.waEdit[c.id]=false;delete S.waD[c.id];toast('Mensajes guardados ✅')})}
   else if(a==='wacopy'){navigator.clipboard.writeText(t.dataset.code).then(function(){toast('Código copiado')}).catch(function(){toast('Escríbelo a mano: '+t.dataset.code)})}
   else if(a==='waauto'&&c){var on2=t.dataset.on==='1';if(on2&&!confirm('Desde ahora, cada pedido NUEVO recibirá un WhatsApp de confirmación desde tu número. ¿Activar?'))return;run(async function(){try{S.wa[c.id]=await api.wa(c.id,{action:'set',auto_confirm:on2})}catch(e){if(e.code==='no_conectado')throw new Error('Primero conecta tu WhatsApp.');throw e}})}
   else if(a==='sucheck'&&c){run(async function(){await api.load();var q=C.setupProgress(client(c.id));toast(q.connected?'¡Conectada!':'Todavía no llega el aviso')})}
