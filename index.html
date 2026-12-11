@@ -49,6 +49,7 @@ textarea{min-height:110px;resize:vertical}
 .b.p{background:var(--grad);color:#fff;border-color:transparent}
 .b.g{background:var(--ok);color:#fff;border-color:var(--ok)}
 .b.d{color:var(--bad)}
+.b.on{box-shadow:0 0 0 2px var(--brand);font-weight:700}
 .b:disabled{opacity:.5;cursor:not-allowed}
 .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600}
 .s-por_confirmar,.s-pendiente{background:var(--warnbg);color:var(--warn)}.s-confirmado,.s-enviado{background:#dbeafe;color:#1d4ed8}
@@ -1329,6 +1330,10 @@ function orderCard(o,c){
     h+='<span class="mute">Esperando que Dropi genere la guía (el estado cambia solo).</span><button class="b" data-act="status" data-id="'+o.id+'" data-s="enviado">Marcar enviado</button><button class="b d" data-act="status" data-id="'+o.id+'" data-s="cancelado">Cancelar</button>';
   }else if(o.status==='enviado'){
     h+=waBtn('enviado','🚚 Avisar que salió')+waBtn('entrega','📞 Aviso de entrega')+'<button class="b g" data-act="status" data-id="'+o.id+'" data-s="entregado">Entregado</button><button class="b d" data-act="status" data-id="'+o.id+'" data-s="devuelto">Devuelto</button>';
+  }else if(o.status==='entregado'||o.status==='devuelto'){
+    h+='<span class="mute">¿Te equivocaste? Vuelve a pulsar el botón marcado para quitarlo.</span><button class="b g'+(o.status==='entregado'?' on':'')+'" data-act="status" data-id="'+o.id+'" data-s="entregado">✓ Entregado</button><button class="b d'+(o.status==='devuelto'?' on':'')+'" data-act="status" data-id="'+o.id+'" data-s="devuelto">Devuelto</button><button class="b" data-act="status" data-id="'+o.id+'" data-s="enviado">🚚 Volver a «En camino»</button>';
+  }else if(o.status==='cancelado'){
+    h+='<span class="mute">Pedido cancelado.</span><button class="b" data-act="status" data-id="'+o.id+'" data-s="por_confirmar">↩ Reactivar pedido</button>';
   }
   h+='</div>';
   h+='<details style="margin-top:10px"'+(!phoneOk?' open':'')+'><summary class="mute">✏️ Corregir datos del pedido</summary><div class="row">'
@@ -1605,7 +1610,7 @@ document.addEventListener('click',function(e){
   else if(a==='setpw'){var p1=$('#pw1').value,p2=$('#pw2').value;
     if(p1.length<8){$('#authErr').textContent='Mínimo 8 caracteres.';return}if(p1!==p2){$('#authErr').textContent='Las contraseñas no coinciden.';return}
     run(async function(){await api.setPassword(p1);S.authView='login';history.replaceState(null,'',location.pathname);await api.load();toast('Contraseña guardada')})}
-  else if(a==='status'&&o){var prev=o.status;o.status=t.dataset.s;if(o.status==='enviado'&&!o.shippedAt)o.shippedAt=Date.now();if(o.status==='entregado'&&!o.deliveredAt)o.deliveredAt=Date.now();run(async function(){try{await api.updateOrder(id,{status:o.status})}catch(e){o.status=prev;throw e}})}
+  else if(a==='status'&&o){var prev=o.status,REV={confirmado:'por_confirmar',enviado:'confirmado',entregado:'enviado',devuelto:'enviado',cancelado:'por_confirmar'},ns=t.dataset.s;if(ns===o.status)ns=REV[o.status]||o.status;o.status=ns;if(o.status==='enviado'&&!o.shippedAt)o.shippedAt=Date.now();if(o.status==='entregado'){if(!o.deliveredAt)o.deliveredAt=Date.now()}else o.deliveredAt=null;run(async function(){try{await api.updateOrder(id,{status:o.status})}catch(e){o.status=prev;throw e}})}
   else if(a==='wa'&&o){if(!C.validEcPhone(o.phone)){e.preventDefault();toast('Falta un teléfono válido. Corrígelo en la pestaña Pedidos.');return}
     o.contacts=Object.assign({},o.contacts);o.contacts[t.dataset.k]=new Date().toISOString();var patch={contacts:o.contacts};
     if(t.dataset.k==='adelanto'&&!o.advanceAsked){o.advanceAsked=true;patch.advanceAsked=true}
