@@ -286,9 +286,10 @@ window.CONFIRMAYA_CONFIG = {
   function normalizePhone(raw) {
     var s = String(raw || '').replace(/\D/g, '');
     if (!s) return '';
-    if (s.indexOf('00593') === 0) s = s.slice(2);
-    if (s.indexOf('593') === 0) return s;
-    if (s.charAt(0) === '0') s = s.slice(1);
+    if (s.indexOf('00593') === 0) s = s.slice(2);   // 00593… -> 593…
+    if (s.indexOf('593') === 0) s = s.slice(3);      // quita el prefijo de país
+    else if (s.charAt(0) === '0') s = s.slice(1);    // número nacional 09… -> 9…
+    s = s.replace(/^0+/, '');                        // quita cualquier 0 sobrante (ej. 593 0 99… -> 99…)
     return '593' + s;
   }
   function validEcPhone(raw) {
@@ -907,6 +908,7 @@ function realApi(){
     },
     updateOrder:async function(id,patch){var m={};
       if('status' in patch)m.status=patch.status; if('guide' in patch)m.guide=patch.guide; if('phone' in patch)m.phone=patch.phone;
+      if('name' in patch)m.name=patch.name; if('city' in patch)m.city=patch.city; if('address' in patch)m.address=patch.address;
       if('history' in patch){m.hist_delivered=patch.history.delivered||0;m.hist_returned=patch.history.returned||0}
       if('advanceAsked' in patch)m.advance_asked=patch.advanceAsked;
       if('pickup' in patch)m.pickup_office=patch.pickup||null;
@@ -1329,10 +1331,15 @@ function orderCard(o,c){
     h+=waBtn('enviado','🚚 Avisar que salió')+waBtn('entrega','📞 Aviso de entrega')+'<button class="b g" data-act="status" data-id="'+o.id+'" data-s="entregado">Entregado</button><button class="b d" data-act="status" data-id="'+o.id+'" data-s="devuelto">Devuelto</button>';
   }
   h+='</div>';
-  if(early)h+='<details style="margin-top:10px"><summary class="mute">Historial del comprador en Dropi y teléfono</summary><div class="row">'
-   +'<div><label>Teléfono</label><input data-act="phone" data-id="'+o.id+'" value="'+esc(o.phone)+'" placeholder="09XXXXXXXX"></div>'
-   +'<div><label>Entregados</label><input type="number" min="0" data-act="hist" data-w="delivered" data-id="'+o.id+'" value="'+esc((o.history||{}).delivered||'')+'"></div>'
-   +'<div><label>Devueltos</label><input type="number" min="0" data-act="hist" data-w="returned" data-id="'+o.id+'" value="'+esc((o.history||{}).returned||'')+'"></div></div>'
+  h+='<details style="margin-top:10px"'+(!phoneOk?' open':'')+'><summary class="mute">✏️ Corregir datos del pedido</summary><div class="row">'
+   +'<div><label>Nombre</label><input data-act="oname" data-id="'+esc(o.id)+'" value="'+esc(o.name||'')+'"></div>'
+   +'<div><label>Teléfono</label><input data-act="phone" data-id="'+esc(o.id)+'" value="'+esc(o.phone||'')+'" placeholder="09XXXXXXXX"></div>'
+   +'<div><label>Ciudad</label><input data-act="ocity" data-id="'+esc(o.id)+'" value="'+esc(o.city||'')+'"></div></div>'
+   +'<div class="row"><div class="grow"><label>Dirección</label><input data-act="oaddr" data-id="'+esc(o.id)+'" value="'+esc(o.address||'')+'"></div></div>'
+   +'<div class="mute" style="margin-top:6px">Los cambios se guardan solos al salir de cada casilla. El teléfono se corrige aunque traiga un 0 de más.</div></details>';
+  if(early)h+='<details style="margin-top:10px"><summary class="mute">Historial del comprador en Dropi</summary><div class="row">'
+   +'<div><label>Entregados</label><input type="number" min="0" data-act="hist" data-w="delivered" data-id="'+esc(o.id)+'" value="'+esc((o.history||{}).delivered||'')+'"></div>'
+   +'<div><label>Devueltos</label><input type="number" min="0" data-act="hist" data-w="returned" data-id="'+esc(o.id)+'" value="'+esc((o.history||{}).returned||'')+'"></div></div>'
    +'<div class="mute" style="margin-top:6px">Mira el historial del comprador en Dropi y anota los números. Si lo dejas vacío, se usa el historial de tu propia tienda.</div></details>';
   return h+'</div>';
 }
@@ -1683,6 +1690,9 @@ document.addEventListener('change',function(e){
   if(a==='campaign'){var cm=client(id);cm.campaignStart=t.value;run(async function(){await api.setCampaign(id,t.value);toast('Fecha de arranque guardada')});return}
   if(a==='guide'&&o){o.guide=t.value.trim();run(async function(){await api.updateOrder(id,{guide:o.guide})})}
   else if(a==='phone'&&o){o.phone=t.value.trim();run(async function(){await api.updateOrder(id,{phone:o.phone})})}
+  else if(a==='oname'&&o){o.name=t.value.trim();run(async function(){await api.updateOrder(id,{name:o.name})})}
+  else if(a==='ocity'&&o){o.city=t.value.trim();run(async function(){await api.updateOrder(id,{city:o.city})})}
+  else if(a==='oaddr'&&o){o.address=t.value.trim();run(async function(){await api.updateOrder(id,{address:o.address})})}
   else if(a==='hist'&&o){o.history=o.history||{};o.history[t.dataset.w]=Math.max(0,parseInt(t.value,10)||0);run(async function(){await api.updateOrder(id,{history:o.history})})}
   else if(a==='days'){S.days=Number(t.value);render()}
   else if(a==='advance'&&c){c.advance=Math.max(0,Number(t.value)||0);run(async function(){await api.saveSettings(c)})}
