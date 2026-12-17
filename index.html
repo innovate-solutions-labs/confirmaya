@@ -1518,7 +1518,9 @@ function renderAdmin(){
      +rows.map(function(r){return '<tr><td><b>'+esc(r.c.name)+'</b><div class="mute">'+esc(r.c.store)+'</div></td><td><span class="badge s-'+r.c.subStatus+'">'+esc(statusLabelSub(r.c.subStatus))+'</span></td><td>'+r.s.total+'</td><td>'+(r.pend?'<span class="badge s-por_confirmar">'+r.pend+'</span>':'0')+'</td><td>'+pct(r.s.tasaEntrega)+'</td><td>'+r.s.devueltos+'</td></tr>'}).join('')
      +'</table></div><div class="mute" style="margin-top:8px">Muchos pendientes y pocos confirmados: ese cliente quizás no está usando el panel.</div></div>';
   }else if(tab==='clientes'){
-    h=rows.map(function(r){var c=r.c;
+    h='<div class="card"><h2>🎁 Dar acceso gratis para siempre</h2><div class="mute">Escribe el correo con el que se registró (o se va a registrar). Queda en «Cortesía»: sin cobro, sin vencimiento y sin tope de pedidos. Si aún no tiene cuenta, se crea y te doy su enlace de acceso.</div>'
+     +'<div class="row" style="margin-top:8px"><input id="gf_email" type="email" placeholder="correo@ejemplo.com" class="grow"><button class="b p" data-act="grantfree">Gratis para siempre</button></div><div id="gfErr" class="err"></div><div id="gfOut">'+(S.freeOut||'')+'</div></div>'
+     +rows.map(function(r){var c=r.c;
       return '<div class="card"><div class="row"><div class="grow"><b>'+esc(c.name)+'</b> · '+esc(c.store)+'<div class="mute">'+esc(c.email||'sin correo')+(c.periodEnd?' · renueva '+new Date(c.periodEnd).toLocaleDateString('es-EC'):'')+'</div></div><span class="badge s-'+c.subStatus+'">'+esc(statusLabelSub(c.subStatus))+'</span></div>'
        +'<div class="actions"><button class="b" data-act="viewas" data-id="'+c.id+'">Ver su panel</button>'
        +'<button class="b" data-act="setsub" data-id="'+c.id+'" data-s="cortesia">Cortesía</button><button class="b" data-act="setsub" data-id="'+c.id+'" data-s="canceled">Suspender</button>'
@@ -1639,6 +1641,12 @@ document.addEventListener('click',function(e){
     S.adminInfo={id:id,html:infoBox('Dirección (URL) del webhook',r.webhook_url)+'<div class="mute" style="margin:6px 0">En Shopify: Configuración → Notificaciones → Webhooks. Crea 6: Creación de pedido, Actualización de pedido, Creación de pago, Actualización de pago, Creación de pedido preliminar y Actualización de pedido preliminar (si usa Releasit, activar Sales Booster → Abandoned Cart); formato JSON; versión de la API estable más reciente (hoy 2026-10, no «inestable» ni «candidata»); esta misma URL. Shopify te muestra una clave de firma: pégala aquí abajo. Estado de la clave: <b>'+(r.has_secret?'guardada':'falta')+'</b>.</div>'
       +'<label>Clave de firma de Shopify</label><input id="sec-'+esc(id)+'" type="password" autocomplete="off"><div class="actions"><button class="b p" data-act="savesec" data-id="'+esc(id)+'">Guardar clave</button></div>'}})}
   else if(a==='savesec'){var v=$('#sec-'+id).value;run(async function(){await api.admin({action:'set_secret',client_id:id,secret:v});S.adminInfo=null;toast('Clave guardada')})}
+  else if(a==='grantfree'){
+    var gem=($('#gf_email').value||'').trim().toLowerCase();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(gem)){$('#gfErr').textContent='Escribe un correo válido.';return}
+    run(async function(){var r=await api.admin({action:'grant_free',email:gem});await api.load();
+      S.freeOut='<div class="alert info"><b>'+esc(gem)+' quedó gratis para siempre.</b>'+(r.result==='created'?' Cuenta nueva: envíale este enlace por WhatsApp para que cree su contraseña (caduca en 1 hora).':' Ya tenía cuenta y ahora está en Cortesía.')+(r.whop?' <b>Ojo:</b> tiene una membresía en Whop; cancélala allá para que no le cobren.':'')+'</div>'+(r.link?infoBox('Enlace de acceso',r.link):'')});
+  }
   else if(a==='addclient'){
     var b={action:'create',name:$('#nc_name').value.trim(),store:$('#nc_store').value.trim(),email:$('#nc_email').value.trim(),price:Number($('#nc_price').value)||0,status:$('#nc_status').value};
     if(!b.name||!b.store||!b.email){$('#ncErr').textContent='Faltan datos.';return}
